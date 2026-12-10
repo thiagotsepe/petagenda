@@ -1,9 +1,10 @@
 from fastapi import FastAPI
-from sqlalchemy.orm import Session
 
-from app.core.database import get_db
+from app.routers import auth
 
 app = FastAPI(title="PetAgenda")
+
+app.include_router(auth.router)
 
 
 @app.get("/health")
