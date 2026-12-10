@@ -1,9 +1,9 @@
 import enum
 
-from sqlalchemy import ForeignKey, String
+from sqlalchemy import Enum, ForeignKey, String
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.core.database import Base
+from app.core.database import Base, enum_values
 
 
 class UserRole(enum.StrEnum):
@@ -20,5 +20,7 @@ class User(Base):
     email: Mapped[str] = mapped_column(String(255), unique=True)
     password_hash: Mapped[str] = mapped_column(String(255))
     phone_number: Mapped[str | None] = mapped_column(String(15))
-    role: Mapped[UserRole]
+    role: Mapped[UserRole] = mapped_column(
+        Enum(UserRole, values_callable=enum_values)
+    )
     address_id: Mapped[int | None] = mapped_column(ForeignKey("addresses.id"))

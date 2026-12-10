@@ -9,7 +9,7 @@ from app.core.database import Base
 class Service(Base):
     __tablename__ = "services"
     __table_args__ = (
-        CheckConstraint("price >= 0", name="ck_services_price_bigger_than_zero"),
+        CheckConstraint("price >= 0", name="ck_services_price_non_negative"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)

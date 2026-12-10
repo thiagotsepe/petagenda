@@ -1,10 +1,10 @@
 import enum
 from datetime import datetime
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Text, text
+from sqlalchemy import CheckConstraint, DateTime, Enum, ForeignKey, Text, text
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.core.database import Base
+from app.core.database import Base, enum_values
 
 
 class AppointmentStatus(enum.StrEnum):
@@ -27,6 +27,7 @@ class Appointment(Base):
     is_taxi: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
     observation: Mapped[str | None] = mapped_column(Text)
     status: Mapped[AppointmentStatus] = mapped_column(
-        default=AppointmentStatus.SCHEDULED
+        Enum(AppointmentStatus, values_callable=enum_values),
+        default=AppointmentStatus.SCHEDULED,
     )
     employee_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
