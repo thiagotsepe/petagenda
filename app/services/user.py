@@ -20,7 +20,9 @@ def get_user_by_email(db: Session, email: str) -> User | None:
     return db.scalar(select(User).where(User.email == email))
 
 
-def create_user(db: Session, user_data: UserCreate) -> User:
+def create_user(
+    db: Session, user_data: UserCreate, role: UserRole = UserRole.CUSTOMER
+) -> User:
     existing = get_user_by_email(db, user_data.email)
     if existing is not None:
         raise EmailAlreadyRegisteredError
@@ -30,7 +32,7 @@ def create_user(db: Session, user_data: UserCreate) -> User:
         email=user_data.email,
         phone_number=user_data.phone_number,
         password_hash=get_password_hash(user_data.password),
-        role=UserRole.CUSTOMER,
+        role=role,
     )
     db.add(user)
     db.commit()

@@ -8,6 +8,9 @@ class Settings(BaseSettings):
     database_url: str
     secret_key: str
     access_token_expire_minutes: int = 30
+    first_manager_name: str | None = None
+    first_manager_email: str | None = None
+    first_manager_password: str | None = None
 
 
 settings = Settings()  # type: ignore
