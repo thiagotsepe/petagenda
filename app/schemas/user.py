@@ -11,10 +11,10 @@ class UserCreate(BaseModel):
 
     @field_validator("email", mode="before")
     @classmethod
-    def normalize_email(cls, any: str) -> str:
-        if isinstance(any, str):
-            return any.strip().lower()
-        return any
+    def normalize_email(cls, value: str) -> str:
+        if isinstance(value, str):
+            return value.strip().lower()
+        return value
 
 
 class UserRead(BaseModel):
