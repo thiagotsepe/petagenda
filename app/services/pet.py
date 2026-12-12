@@ -18,7 +18,9 @@ def create_pet(db: Session, pet_data: PetCreate, owner_id: int) -> Pet:
 
 
 def list_pets(db: Session, owner_id: int) -> list[Pet]:
-    return list(db.scalars(select(Pet).where(Pet.owner_id == owner_id).order_by(Pet.name)).all())
+    return list(
+        db.scalars(select(Pet).where(Pet.owner_id == owner_id).order_by(Pet.name, Pet.id)).all()
+    )
 
 
 def get_pet(db: Session, pet_id: int, owner_id: int) -> Pet:
