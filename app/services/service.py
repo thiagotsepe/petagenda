@@ -1,8 +1,9 @@
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.models.service import Service
-from app.schemas.service import ServiceCreate, ServiceUpdate
+from app.models.service_price import ServicePrice
+from app.schemas.service import ServiceCreate, ServicePriceCreate, ServiceUpdate
 
 
 class ServiceNameAlreadyExistsError(Exception):
@@ -27,7 +28,10 @@ def get_service(db: Session, service_id: int) -> Service:
 def list_services(db: Session, is_active: bool = True) -> list[Service]:
     return list(
         db.scalars(
-            select(Service).filter_by(is_active=is_active).order_by(Service.name)
+            select(Service)
+            .filter_by(is_active=is_active)
+            .order_by(Service.name)
+            .options(selectinload(Service.prices))
         ).all()
     )
 
@@ -39,8 +43,7 @@ def create_service(db: Session, service_data: ServiceCreate) -> Service:
 
     service = Service(
         name=service_data.name,
-        price=service_data.price,
-        duration_minutes=service_data.duration_minutes,
+        prices=[ServicePrice(**price.model_dump()) for price in service_data.prices],
     )
     db.add(service)
     db.commit()
@@ -70,3 +73,15 @@ def deactivate_service(db: Session, service_id: int) -> None:
     service = get_service(db, service_id)
     service.is_active = False
     db.commit()
+
+
+def replace_service_prices(
+    db: Session, service_id: int, prices_data: list[ServicePriceCreate]
+) -> Service:
+    service = get_service(db, service_id)
+    service.prices.clear()
+    db.flush()
+    service.prices.extend([ServicePrice(**price.model_dump()) for price in prices_data])
+    db.commit()
+    db.refresh(service)
+    return service
