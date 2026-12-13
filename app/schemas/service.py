@@ -27,16 +27,8 @@ class ServicePriceRead(BaseModel):
     duration_minutes: int
 
 
-class ServiceCreate(BaseModel):
-    model_config = ConfigDict(str_strip_whitespace=True)
-
-    name: str = Field(min_length=3, max_length=100)
+class ServicePricesReplace(BaseModel):
     prices: list[ServicePriceCreate] = Field(min_length=1)
-
-    @field_validator("name", mode="before")
-    @classmethod
-    def _normalize_name(cls, value: object) -> object:
-        return normalize_name(value)
 
     @field_validator("prices", mode="after")
     @classmethod
@@ -47,6 +39,17 @@ class ServiceCreate(BaseModel):
         if len(pairs) != len(set(pairs)):
             raise ValueError("Duplicate price for the same species and size")
         return value
+
+
+class ServiceCreate(ServicePricesReplace):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    name: str = Field(min_length=3, max_length=100)
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def _normalize_name(cls, value: object) -> object:
+        return normalize_name(value)
 
 
 class ServiceRead(BaseModel):

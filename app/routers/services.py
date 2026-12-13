@@ -2,7 +2,12 @@ from fastapi import APIRouter, HTTPException, status
 
 from app.core.database import DbSession
 from app.dependencies import CurrentUser, ManagerUser
-from app.schemas.service import ServiceCreate, ServiceRead, ServiceUpdate
+from app.schemas.service import (
+    ServiceCreate,
+    ServicePricesReplace,
+    ServiceRead,
+    ServiceUpdate,
+)
 from app.services import service as service_crud
 
 router = APIRouter(prefix="/services", tags=["services"])
@@ -51,6 +56,21 @@ def update_service(
     except service_crud.ServiceNameAlreadyExistsError:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT, detail="Service name already exists"
+        ) from None
+
+
+@router.put("/{service_id}/prices", response_model=ServiceRead)
+def replace_service_prices(
+    manager: ManagerUser,
+    db: DbSession,
+    service_id: int,
+    prices_data: ServicePricesReplace,
+):
+    try:
+        return service_crud.replace_service_prices(db, service_id, prices_data.prices)
+    except service_crud.ServiceNotFoundError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Service not found"
         ) from None
 
 
