@@ -6,7 +6,7 @@ from fastapi.security import OAuth2PasswordBearer
 
 from app.core.database import DbSession
 from app.core.security import decode_access_token
-from app.models.user import User
+from app.models.user import User, UserRole
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
 
@@ -32,3 +32,14 @@ def get_current_user(
 
 
 CurrentUser = Annotated[User, Depends(get_current_user)]
+
+
+def get_current_manager(current_user: CurrentUser) -> User:
+    if current_user.role != UserRole.MANAGER:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="Manager role required"
+        )
+    return current_user
+
+
+ManagerUser = Annotated[User, Depends(get_current_manager)]
