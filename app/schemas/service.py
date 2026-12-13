@@ -2,6 +2,8 @@ from decimal import Decimal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.models.pet import PetSize, PetSpecies
+
 
 def normalize_name(value: object) -> object:
     if isinstance(value, str):
@@ -9,17 +11,42 @@ def normalize_name(value: object) -> object:
     return value
 
 
+class ServicePriceCreate(BaseModel):
+    species: PetSpecies
+    size: PetSize
+    price: Decimal = Field(max_digits=8, decimal_places=2, ge=0)
+    duration_minutes: int = Field(ge=5, le=480)
+
+
+class ServicePriceRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    species: PetSpecies
+    size: PetSize
+    price: Decimal
+    duration_minutes: int
+
+
 class ServiceCreate(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
     name: str = Field(min_length=3, max_length=100)
-    price: Decimal = Field(max_digits=8, decimal_places=2, ge=0)
-    duration_minutes: int = Field(ge=5, le=480)
+    prices: list[ServicePriceCreate] = Field(min_length=1)
 
     @field_validator("name", mode="before")
     @classmethod
     def _normalize_name(cls, value: object) -> object:
         return normalize_name(value)
+
+    @field_validator("prices", mode="after")
+    @classmethod
+    def reject_duplicate_prices(
+        cls, value: list[ServicePriceCreate]
+    ) -> list[ServicePriceCreate]:
+        pairs = [(item.species, item.size) for item in value]
+        if len(pairs) != len(set(pairs)):
+            raise ValueError("Duplicate price for the same species and size")
+        return value
 
 
 class ServiceRead(BaseModel):
@@ -27,20 +54,17 @@ class ServiceRead(BaseModel):
 
     id: int
     name: str
-    price: Decimal
-    duration_minutes: int
     is_active: bool
+    prices: list[ServicePriceRead]
 
 
 class ServiceUpdate(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
     name: str | None = Field(min_length=3, max_length=100, default=None)
-    price: Decimal | None = Field(max_digits=8, decimal_places=2, ge=0, default=None)
-    duration_minutes: int | None = Field(ge=5, le=480, default=None)
     is_active: bool | None = None
 
-    @field_validator("name", "price", "duration_minutes", "is_active", mode="before")
+    @field_validator("name", "is_active", mode="before")
     @classmethod
     def reject_null(cls, value: object):
         if value is None:
