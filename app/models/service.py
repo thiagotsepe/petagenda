@@ -1,19 +1,18 @@
-from decimal import Decimal
+from typing import TYPE_CHECKING
 
-from sqlalchemy import CheckConstraint, Numeric, String, text
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy import String, text
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
+
+if TYPE_CHECKING:
+    from app.models.service_price import ServicePrice
 
 
 class Service(Base):
     __tablename__ = "services"
-    __table_args__ = (
-        CheckConstraint("price >= 0", name="ck_services_price_non_negative"),
-    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(100), unique=True)
-    price: Mapped[Decimal] = mapped_column(Numeric(8, 2))
-    duration_minutes: Mapped[int]
     is_active: Mapped[bool] = mapped_column(default=True, server_default=text("true"))
+    prices: Mapped[list["ServicePrice"]] = relationship(back_populates="service")
