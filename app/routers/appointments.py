@@ -33,6 +33,11 @@ def create_appointment(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="One or more services are not available for this pet",
         ) from None
+    except appointment_service.OutsideBusinessHoursError:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Appointment is outside business hours",
+        ) from None
     except appointment_service.TimeSlotUnavailableError:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,

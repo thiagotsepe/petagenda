@@ -1,10 +1,12 @@
 from datetime import UTC, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from psycopg import errors
 from sqlalchemy import Select, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
+from app.core.config import settings
 from app.models.appointment import Appointment, AppointmentStatus
 from app.models.appointment_service import AppointmentService
 from app.models.pet import Pet
@@ -35,12 +37,29 @@ class AppointmentNotFoundError(Exception):
     pass
 
 
+class OutsideBusinessHoursError(Exception):
+    pass
+
+
 def _customer_appointments(customer_id: int) -> Select[Appointment]:
     return (
         select(Appointment)
         .join(Pet, Pet.id == Appointment.pet_id)
         .where(Pet.owner_id == customer_id)
     )
+
+
+def _is_within_business_hours(start_at: datetime, end_at: datetime) -> bool:
+    business_tz = ZoneInfo(settings.business_timezone)
+    local_start = start_at.astimezone(business_tz)
+    local_end = end_at.astimezone(business_tz)
+    if local_start.weekday() in settings.closed_weekdays:
+        return False
+    if local_start.date() != local_end.date():
+        return False
+    if local_start.time() < settings.opening_time:
+        return False
+    return local_end.time() <= settings.closing_time
 
 
 def create_appointment(
@@ -68,6 +87,8 @@ def create_appointment(
         raise ServiceNotAvailableError
     total_duration = sum(p.duration_minutes for p in prices)
     end_at = data.start_at + timedelta(minutes=total_duration)
+    if not _is_within_business_hours(data.start_at, end_at):
+        raise OutsideBusinessHoursError
     conflict = db.scalar(
         select(Appointment.id)
         .where(
