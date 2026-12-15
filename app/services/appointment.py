@@ -1,6 +1,8 @@
 from datetime import UTC, datetime, timedelta
 
+from psycopg import errors
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models.appointment import Appointment, AppointmentStatus
@@ -79,6 +81,15 @@ def create_appointment(
         ],
     )
     db.add(appointment)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError as error:
+        db.rollback()
+        if (
+            isinstance(error.orig, errors.ExclusionViolation)
+            and error.orig.diag.constraint_name == "ex_appointments_employee_overlap"
+        ):
+            raise TimeSlotUnavailableError from None
+        raise
     db.refresh(appointment)
     return appointment
