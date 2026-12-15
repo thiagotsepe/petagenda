@@ -1,6 +1,7 @@
-from sqlalchemy import select
+from sqlalchemy import Row, select
 from sqlalchemy.orm import Session, selectinload
 
+from app.models.pet import Pet
 from app.models.service import Service
 from app.models.service_price import ServicePrice
 from app.schemas.service import ServiceCreate, ServicePriceCreate, ServiceUpdate
@@ -32,6 +33,26 @@ def list_services(db: Session, is_active: bool = True) -> list[Service]:
             .filter_by(is_active=is_active)
             .order_by(Service.name)
             .options(selectinload(Service.prices))
+        ).all()
+    )
+
+
+def list_services_for_pet(db: Session, pet: Pet) -> list[Row]:
+    return list(
+        db.execute(
+            select(
+                Service.id,
+                Service.name,
+                ServicePrice.price,
+                ServicePrice.duration_minutes,
+            )
+            .join(Service.prices)
+            .where(
+                Service.is_active,
+                ServicePrice.species == pet.species,
+                ServicePrice.size == pet.size,
+            )
+            .order_by(Service.name)
         ).all()
     )
 

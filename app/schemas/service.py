@@ -78,3 +78,12 @@ class ServiceUpdate(BaseModel):
     @classmethod
     def _normalize_name(cls, value: object) -> object:
         return normalize_name(value)
+
+
+class AvailableServiceRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
+    price: Decimal
+    duration_minutes: int

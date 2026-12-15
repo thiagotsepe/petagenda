@@ -1,3 +1,5 @@
+from datetime import time
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -11,6 +13,10 @@ class Settings(BaseSettings):
     first_manager_name: str | None = None
     first_manager_email: str | None = None
     first_manager_password: str | None = None
+    business_timezone: str = "America/Sao_Paulo"
+    opening_time: time = time(8)
+    closing_time: time = time(17)
+    closed_weekdays: list[int] = [6]
 
 
 settings = Settings()  # type: ignore

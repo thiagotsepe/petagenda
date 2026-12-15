@@ -1,10 +1,14 @@
 import enum
 from datetime import datetime
+from typing import TYPE_CHECKING
 
 from sqlalchemy import CheckConstraint, DateTime, Enum, ForeignKey, Text, text
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base, enum_values
+
+if TYPE_CHECKING:
+    from app.models.appointment_service import AppointmentService
 
 
 class AppointmentStatus(enum.StrEnum):
@@ -31,3 +35,6 @@ class Appointment(Base):
         default=AppointmentStatus.SCHEDULED,
     )
     employee_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    services: Mapped[list["AppointmentService"]] = relationship(
+        back_populates="appointment", cascade="all, delete-orphan"
+    )

@@ -1,0 +1,165 @@
+from datetime import UTC, datetime, timedelta
+from zoneinfo import ZoneInfo
+
+from psycopg import errors
+from sqlalchemy import Select, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session, selectinload
+
+from app.core.config import settings
+from app.models.appointment import Appointment, AppointmentStatus
+from app.models.appointment_service import AppointmentService
+from app.models.pet import Pet
+from app.models.service import Service
+from app.models.service_price import ServicePrice
+from app.models.user import User, UserRole
+from app.schemas.appointment import AppointmentCreate
+from app.services import pet as pet_service
+
+
+class EmployeeNotFoundError(Exception):
+    pass
+
+
+class InvalidAppointmentTimeError(Exception):
+    pass
+
+
+class ServiceNotAvailableError(Exception):
+    pass
+
+
+class TimeSlotUnavailableError(Exception):
+    pass
+
+
+class AppointmentNotFoundError(Exception):
+    pass
+
+
+class OutsideBusinessHoursError(Exception):
+    pass
+
+
+class AppointmentNotCancelableError(Exception):
+    pass
+
+
+def _customer_appointments(customer_id: int) -> Select[Appointment]:
+    return (
+        select(Appointment)
+        .join(Pet, Pet.id == Appointment.pet_id)
+        .where(Pet.owner_id == customer_id)
+    )
+
+
+def _is_within_business_hours(start_at: datetime, end_at: datetime) -> bool:
+    business_tz = ZoneInfo(settings.business_timezone)
+    local_start = start_at.astimezone(business_tz)
+    local_end = end_at.astimezone(business_tz)
+    if local_start.weekday() in settings.closed_weekdays:
+        return False
+    if local_start.date() != local_end.date():
+        return False
+    if local_start.time() < settings.opening_time:
+        return False
+    return local_end.time() <= settings.closing_time
+
+
+def create_appointment(
+    db: Session, data: AppointmentCreate, customer_id: int
+) -> Appointment:
+    pet = pet_service.get_pet(db, data.pet_id, customer_id)
+    employee = db.get(User, data.employee_id)
+    if employee is None or employee.role != UserRole.EMPLOYEE:
+        raise EmployeeNotFoundError
+    if data.start_at <= datetime.now(UTC):
+        raise InvalidAppointmentTimeError
+    prices = list(
+        db.scalars(
+            select(ServicePrice)
+            .join(ServicePrice.service)
+            .where(
+                ServicePrice.species == pet.species,
+                ServicePrice.size == pet.size,
+                Service.is_active,
+                ServicePrice.service_id.in_(data.service_ids),
+            )
+        )
+    )
+    if len(prices) != len(data.service_ids):
+        raise ServiceNotAvailableError
+    total_duration = sum(p.duration_minutes for p in prices)
+    end_at = data.start_at + timedelta(minutes=total_duration)
+    if not _is_within_business_hours(data.start_at, end_at):
+        raise OutsideBusinessHoursError
+    conflict = db.scalar(
+        select(Appointment.id)
+        .where(
+            Appointment.employee_id == employee.id,
+            Appointment.start_at < end_at,
+            Appointment.end_at > data.start_at,
+        )
+        .limit(1)
+    )
+    if conflict is not None:
+        raise TimeSlotUnavailableError
+    appointment = Appointment(
+        pet_id=data.pet_id,
+        employee_id=employee.id,
+        start_at=data.start_at,
+        end_at=end_at,
+        status=AppointmentStatus.SCHEDULED,
+        observation=data.observation,
+        services=[
+            AppointmentService(
+                service_id=service_price.service_id, price_charged=service_price.price
+            )
+            for service_price in prices
+        ],
+    )
+    db.add(appointment)
+    try:
+        db.commit()
+    except IntegrityError as error:
+        db.rollback()
+        if (
+            isinstance(error.orig, errors.ExclusionViolation)
+            and error.orig.diag.constraint_name == "ex_appointments_employee_overlap"
+        ):
+            raise TimeSlotUnavailableError from None
+        raise
+    db.refresh(appointment)
+    return appointment
+
+
+def list_appointments(db: Session, customer_id: int) -> list[Appointment]:
+    return list(
+        db.scalars(
+            _customer_appointments(customer_id)
+            .order_by(Appointment.start_at.desc(), Appointment.id)
+            .options(selectinload(Appointment.services))
+        ).all()
+    )
+
+
+def get_appointment(db: Session, appointment_id: int, customer_id: int) -> Appointment:
+    appointment = db.scalar(
+        _customer_appointments(customer_id)
+        .where(Appointment.id == appointment_id)
+        .options(selectinload(Appointment.services))
+    )
+    if appointment is None:
+        raise AppointmentNotFoundError
+    return appointment
+
+
+def delete_appointment(db: Session, appointment_id: int, customer_id: int) -> None:
+    appointment = get_appointment(db, appointment_id, customer_id)
+    if (
+        appointment.status != AppointmentStatus.SCHEDULED
+        or appointment.start_at <= datetime.now(UTC)
+    ):
+        raise AppointmentNotCancelableError
+    db.delete(appointment)
+    db.commit()

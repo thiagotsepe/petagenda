@@ -3,7 +3,9 @@ from fastapi import APIRouter, HTTPException, status
 from app.core.database import DbSession
 from app.dependencies import CurrentUser
 from app.schemas.pet import PetCreate, PetRead, PetUpdate
+from app.schemas.service import AvailableServiceRead
 from app.services import pet as pet_service
+from app.services import service as service_crud
 
 router = APIRouter(prefix="/pets", tags=["pets"])
 
@@ -48,3 +50,14 @@ def delete_pet(current_user: CurrentUser, db: DbSession, pet_id: int):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Pet not found"
         ) from None
+
+
+@router.get("/{pet_id}/services", response_model=list[AvailableServiceRead])
+def list_pet_services(current_user: CurrentUser, db: DbSession, pet_id: int):
+    try:
+        pet = pet_service.get_pet(db, pet_id, current_user.id)
+    except pet_service.PetNotFoundError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Pet not found"
+        ) from None
+    return service_crud.list_services_for_pet(db, pet)
