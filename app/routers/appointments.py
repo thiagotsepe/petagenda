@@ -38,3 +38,18 @@ def create_appointment(
             status_code=status.HTTP_409_CONFLICT,
             detail="Employee is not available at this time",
         ) from None
+
+
+@router.get("", response_model=list[AppointmentRead])
+def list_appointments(current_user: CurrentUser, db: DbSession):
+    return appointment_service.list_appointments(db, current_user.id)
+
+
+@router.get("/{appointment_id}", response_model=AppointmentRead)
+def get_appointment(current_user: CurrentUser, db: DbSession, appointment_id: int):
+    try:
+        return appointment_service.get_appointment(db, appointment_id, current_user.id)
+    except appointment_service.AppointmentNotFoundError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Appointment not found"
+        ) from None

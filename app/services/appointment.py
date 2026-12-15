@@ -1,12 +1,13 @@
 from datetime import UTC, datetime, timedelta
 
 from psycopg import errors
-from sqlalchemy import select
+from sqlalchemy import Select, select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.models.appointment import Appointment, AppointmentStatus
 from app.models.appointment_service import AppointmentService
+from app.models.pet import Pet
 from app.models.service import Service
 from app.models.service_price import ServicePrice
 from app.models.user import User, UserRole
@@ -28,6 +29,18 @@ class ServiceNotAvailableError(Exception):
 
 class TimeSlotUnavailableError(Exception):
     pass
+
+
+class AppointmentNotFoundError(Exception):
+    pass
+
+
+def _customer_appointments(customer_id: int) -> Select[Appointment]:
+    return (
+        select(Appointment)
+        .join(Pet, Pet.id == Appointment.pet_id)
+        .where(Pet.owner_id == customer_id)
+    )
 
 
 def create_appointment(
@@ -92,4 +105,25 @@ def create_appointment(
             raise TimeSlotUnavailableError from None
         raise
     db.refresh(appointment)
+    return appointment
+
+
+def list_appointments(db: Session, customer_id: int) -> list[Appointment]:
+    return list(
+        db.scalars(
+            _customer_appointments(customer_id)
+            .order_by(Appointment.start_at.desc(), Appointment.id)
+            .options(selectinload(Appointment.services))
+        ).all()
+    )
+
+
+def get_appointment(db: Session, appointment_id: int, customer_id: int) -> Appointment:
+    appointment = db.scalar(
+        _customer_appointments(customer_id)
+        .where(Appointment.id == appointment_id)
+        .options(selectinload(Appointment.services))
+    )
+    if appointment is None:
+        raise AppointmentNotFoundError
     return appointment
