@@ -58,3 +58,18 @@ def get_appointment(current_user: CurrentUser, db: DbSession, appointment_id: in
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Appointment not found"
         ) from None
+
+
+@router.delete("/{appointment_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_appointment(current_user: CurrentUser, db: DbSession, appointment_id: int):
+    try:
+        appointment_service.delete_appointment(db, appointment_id, current_user.id)
+    except appointment_service.AppointmentNotFoundError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Appointment not found"
+        ) from None
+    except appointment_service.AppointmentNotCancelableError:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Only scheduled appointments that have not started can be canceled",
+        ) from None

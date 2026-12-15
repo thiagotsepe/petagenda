@@ -41,6 +41,10 @@ class OutsideBusinessHoursError(Exception):
     pass
 
 
+class AppointmentNotCancelableError(Exception):
+    pass
+
+
 def _customer_appointments(customer_id: int) -> Select[Appointment]:
     return (
         select(Appointment)
@@ -148,3 +152,14 @@ def get_appointment(db: Session, appointment_id: int, customer_id: int) -> Appoi
     if appointment is None:
         raise AppointmentNotFoundError
     return appointment
+
+
+def delete_appointment(db: Session, appointment_id: int, customer_id: int) -> None:
+    appointment = get_appointment(db, appointment_id, customer_id)
+    if (
+        appointment.status != AppointmentStatus.SCHEDULED
+        or appointment.start_at <= datetime.now(UTC)
+    ):
+        raise AppointmentNotCancelableError
+    db.delete(appointment)
+    db.commit()
