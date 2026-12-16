@@ -1,7 +1,9 @@
+from datetime import date
+
 from fastapi import APIRouter, HTTPException, status
 
 from app.core.database import DbSession
-from app.dependencies import CurrentUser
+from app.dependencies import CurrentUser, StaffUser
 from app.schemas.appointment import AppointmentCreate, AppointmentRead
 from app.services import appointment as appointment_service
 from app.services.pet import PetNotFoundError
@@ -48,6 +50,11 @@ def create_appointment(
 @router.get("", response_model=list[AppointmentRead])
 def list_appointments(current_user: CurrentUser, db: DbSession):
     return appointment_service.list_appointments(db, current_user.id)
+
+
+@router.get("/agenda", response_model=list[AppointmentRead])
+def list_agenda(staff: StaffUser, db: DbSession, day: date):
+    return appointment_service.list_agenda(db, day, staff)
 
 
 @router.get("/{appointment_id}", response_model=AppointmentRead)

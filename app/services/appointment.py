@@ -1,4 +1,4 @@
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from psycopg import errors
@@ -163,3 +163,21 @@ def delete_appointment(db: Session, appointment_id: int, customer_id: int) -> No
         raise AppointmentNotCancelableError
     db.delete(appointment)
     db.commit()
+
+
+def list_agenda(db: Session, day: date, user: User) -> list[Appointment]:
+    day_start = datetime.combine(
+        day, time(0, 0), tzinfo=ZoneInfo(settings.business_timezone)
+    )
+    day_end = day_start + timedelta(days=1)
+    query = (
+        select(Appointment)
+        .where(Appointment.start_at >= day_start, Appointment.start_at < day_end)
+        .order_by(Appointment.start_at.asc(), Appointment.id)
+        .options(selectinload(Appointment.services))
+    )
+
+    if user.role == UserRole.EMPLOYEE:
+        query = query.where(Appointment.employee_id == user.id)
+
+    return list(db.scalars(query).all())
