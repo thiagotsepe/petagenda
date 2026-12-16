@@ -39,3 +39,7 @@ class AppointmentRead(BaseModel):
     status: AppointmentStatus
     observation: str | None
     services: list[AppointmentServiceRead]
+
+
+class AppointmentStatusUpdate(BaseModel):
+    status: AppointmentStatus

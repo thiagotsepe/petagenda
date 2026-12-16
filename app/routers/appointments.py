@@ -4,7 +4,11 @@ from fastapi import APIRouter, HTTPException, status
 
 from app.core.database import DbSession
 from app.dependencies import CurrentUser, StaffUser
-from app.schemas.appointment import AppointmentCreate, AppointmentRead
+from app.schemas.appointment import (
+    AppointmentCreate,
+    AppointmentRead,
+    AppointmentStatusUpdate,
+)
 from app.services import appointment as appointment_service
 from app.services.pet import PetNotFoundError
 
@@ -79,4 +83,21 @@ def delete_appointment(current_user: CurrentUser, db: DbSession, appointment_id:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Only scheduled appointments that have not started can be canceled",
+        ) from None
+
+
+@router.patch("/{appointment_id}/status", response_model=AppointmentRead)
+def update_status(
+    staff: StaffUser, db: DbSession, appointment_id: int, data: AppointmentStatusUpdate
+):
+    try:
+        return appointment_service.update_status(db, appointment_id, data.status, staff)
+    except appointment_service.AppointmentNotFoundError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Appointment not found"
+        ) from None
+    except appointment_service.InvalidStatusTransitionError:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Status can only move to the next step",
         ) from None
