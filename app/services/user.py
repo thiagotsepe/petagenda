@@ -20,6 +20,16 @@ def get_user_by_email(db: Session, email: str) -> User | None:
     return db.scalar(select(User).where(User.email == email))
 
 
+def list_employees(db: Session) -> list[User]:
+    return list(
+        db.scalars(
+            select(User)
+            .where(User.role == UserRole.EMPLOYEE)
+            .order_by(User.name, User.id)
+        )
+    )
+
+
 def create_user(
     db: Session, user_data: UserCreate, role: UserRole = UserRole.CUSTOMER
 ) -> User:
