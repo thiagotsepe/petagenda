@@ -17,6 +17,13 @@ from app.schemas.appointment import AppointmentCreate
 from app.services import pet as pet_service
 
 
+NEXT_STATUS = {
+    AppointmentStatus.SCHEDULED: AppointmentStatus.IN_PROGRESS,
+    AppointmentStatus.IN_PROGRESS: AppointmentStatus.READY,
+    AppointmentStatus.READY: AppointmentStatus.DELIVERED,
+}
+
+
 class EmployeeNotFoundError(Exception):
     pass
 
@@ -42,6 +49,10 @@ class OutsideBusinessHoursError(Exception):
 
 
 class AppointmentNotCancelableError(Exception):
+    pass
+
+
+class InvalidStatusTransitionError(Exception):
     pass
 
 
@@ -181,3 +192,24 @@ def list_agenda(db: Session, day: date, user: User) -> list[Appointment]:
         query = query.where(Appointment.employee_id == user.id)
 
     return list(db.scalars(query).all())
+
+
+def update_status(
+    db: Session,
+    appointment_id: int,
+    new_status: AppointmentStatus,
+    user: User,
+) -> Appointment:
+    appointment = db.get(Appointment, appointment_id)
+    if appointment is None:
+        raise AppointmentNotFoundError
+    if appointment.employee_id != user.id and user.role != UserRole.MANAGER:
+        raise AppointmentNotFoundError
+
+    if NEXT_STATUS.get(appointment.status) != new_status:
+        raise InvalidStatusTransitionError
+    appointment.status = new_status
+
+    db.commit()
+    db.refresh(appointment)
+    return appointment
