@@ -16,7 +16,6 @@ from app.models.user import User, UserRole
 from app.schemas.appointment import AppointmentCreate
 from app.services import pet as pet_service
 
-
 NEXT_STATUS = {
     AppointmentStatus.SCHEDULED: AppointmentStatus.IN_PROGRESS,
     AppointmentStatus.IN_PROGRESS: AppointmentStatus.READY,
