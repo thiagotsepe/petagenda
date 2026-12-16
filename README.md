@@ -13,13 +13,16 @@ PetAgenda solves this with a simple system where:
 - **Customers** register their pets and book an available time slot.
 - **Staff** see the day's schedule and update the status of each appointment.
 
-## Planned features (MVP)
+## Features
 
-- User sign-up and login (customer and staff roles)
-- Pet registration (name, species, size, notes)
-- Services with price and duration (bath, grooming, bath + grooming)
-- Appointment booking that **blocks time slots already taken**
-- Daily schedule for staff, with status: `scheduled` → `in progress` → `ready` → `picked up`
+- User sign-up and login with JWT (customer, employee and manager roles)
+- Pet registration (name, species, size, notes); customers only see their own pets
+- Services (bath, grooming, nail trimming...) with **price and duration by species and size**
+- Appointment booking with one or more services and an employee, which **blocks time slots already taken by that employee**, enforced in the service layer and by a PostgreSQL exclusion constraint (safe under concurrent requests)
+- Business hours in the shop's time zone
+- Daily schedule for staff
+- Appointment status: `scheduled` → `in_progress` → `ready` → `delivered` *(in progress)*
+- **AI assistant** *(planned)*: customers ask in natural language ("is there a slot tomorrow morning for my dog's bath?") and an LLM agent answers by calling the API through tool use, with the same permissions as the logged-in user
 
 ## Tech stack
 
@@ -30,6 +33,7 @@ PetAgenda solves this with a simple system where:
 | Tests and CI | PyTest, GitHub Actions |
 | Deployment | Docker, Google Cloud Run (API), Vercel (front-end) |
 | Front-end | React, Vite, React Router, Tailwind CSS |
+| AI assistant (planned) | LLM API with tool use, called from FastAPI |
 
 ## Architecture
 
@@ -43,12 +47,14 @@ Your code (GitHub) ──git push──▶ GitHub Actions (PyTest)
 ## Roadmap
 
 **Week 1: Back-end**
-- [ ] Project structure and PostgreSQL with Docker Compose
-- [ ] Database models and migrations (SQLAlchemy + Alembic)
-- [ ] Sign-up and login with JWT
-- [ ] Pets and services CRUD
-- [ ] Appointments with the double-booking rule
-- [ ] Daily schedule and status updates for staff
+- [x] Project structure and PostgreSQL with Docker Compose
+- [x] Database models and migrations (SQLAlchemy + Alembic)
+- [x] Sign-up and login with JWT
+- [x] Pets and services CRUD
+- [x] Appointments with the double-booking rule
+- [x] Employee accounts and daily schedule for staff
+- [ ] Appointment status updates
+- [ ] Available time slots
 
 **Week 2: Tests, CI and deployment**
 - [ ] Automated tests with PyTest
@@ -63,6 +69,12 @@ Your code (GitHub) ──git push──▶ GitHub Actions (PyTest)
 - [ ] Booking screen with available time slots
 - [ ] Staff daily schedule
 - [ ] Deployment to Vercel with a demo account
+
+**Week 4: AI assistant**
+- [ ] Chat endpoint calling an LLM API
+- [ ] Agent loop with tool use (pet services, available slots, my appointments), acting as the logged-in user
+- [ ] Conversation history, step limit and error handling; tests with a mocked LLM
+- [ ] Chat screen in the front-end
 
 ## Running locally
 
