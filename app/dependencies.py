@@ -43,3 +43,14 @@ def get_current_manager(current_user: CurrentUser) -> User:
 
 
 ManagerUser = Annotated[User, Depends(get_current_manager)]
+
+
+def get_current_staff(current_user: CurrentUser) -> User:
+    if current_user.role not in [UserRole.EMPLOYEE, UserRole.MANAGER]:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="Staff role required"
+        )
+    return current_user
+
+
+StaffUser = Annotated[User, Depends(get_current_staff)]
