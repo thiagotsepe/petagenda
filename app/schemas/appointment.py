@@ -43,3 +43,7 @@ class AppointmentRead(BaseModel):
 
 class AppointmentStatusUpdate(BaseModel):
     status: AppointmentStatus
+
+
+class AppointmentServiceAdd(BaseModel):
+    service_id: int

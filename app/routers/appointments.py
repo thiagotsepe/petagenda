@@ -7,6 +7,7 @@ from app.dependencies import CurrentUser, StaffUser
 from app.schemas.appointment import (
     AppointmentCreate,
     AppointmentRead,
+    AppointmentServiceAdd,
     AppointmentStatusUpdate,
 )
 from app.services import appointment as appointment_service
@@ -100,4 +101,47 @@ def update_status(
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Status can only move to the next step",
+        ) from None
+
+
+@router.post(
+    "/{appointment_id}/services",
+    response_model=AppointmentRead,
+    status_code=status.HTTP_201_CREATED,
+)
+def add_service_to_appointment(
+    staff: StaffUser, db: DbSession, appointment_id: int, data: AppointmentServiceAdd
+):
+    try:
+        return appointment_service.add_service_to_appointment(
+            db, appointment_id, data.service_id, staff
+        )
+    except appointment_service.AppointmentNotFoundError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Appointment not found"
+        ) from None
+    except appointment_service.AppointmentNotEditableError:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Services can only be added before the pet is ready",
+        ) from None
+    except appointment_service.ServiceAlreadyAddedError:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Service already added to this appointment",
+        ) from None
+    except appointment_service.ServiceNotAvailableError:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Service is not available for this pet",
+        ) from None
+    except appointment_service.OutsideBusinessHoursError:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Appointment would end outside business hours",
+        ) from None
+    except appointment_service.TimeSlotUnavailableError:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Employee is not available until the new end time",
         ) from None
