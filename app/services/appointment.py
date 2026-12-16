@@ -55,6 +55,14 @@ class InvalidStatusTransitionError(Exception):
     pass
 
 
+class AppointmentNotEditableError(Exception):
+    pass
+
+
+class ServiceAlreadyAddedError(Exception):
+    pass
+
+
 def _customer_appointments(customer_id: int) -> Select[Appointment]:
     return (
         select(Appointment)
@@ -74,6 +82,49 @@ def _is_within_business_hours(start_at: datetime, end_at: datetime) -> bool:
     if local_start.time() < settings.opening_time:
         return False
     return local_end.time() <= settings.closing_time
+
+
+def _has_conflict(
+    db: Session,
+    employee_id: int,
+    start_at: datetime,
+    end_at: datetime,
+    exclude_id: int | None = None,
+) -> bool:
+    query = (
+        select(Appointment.id)
+        .where(
+            Appointment.employee_id == employee_id,
+            Appointment.start_at < end_at,
+            Appointment.end_at > start_at,
+        )
+        .limit(1)
+    )
+    if exclude_id is not None:
+        query = query.where(Appointment.id != exclude_id)
+    return db.scalar(query) is not None
+
+
+def _commit_or_raise_conflict(db: Session) -> None:
+    try:
+        db.commit()
+    except IntegrityError as error:
+        db.rollback()
+        if (
+            isinstance(error.orig, errors.ExclusionViolation)
+            and error.orig.diag.constraint_name == "ex_appointments_employee_overlap"
+        ):
+            raise TimeSlotUnavailableError from None
+        raise
+
+
+def _get_staff_appointment(db: Session, appointment_id: int, user: User) -> Appointment:
+    appointment = db.get(Appointment, appointment_id)
+    if appointment is None:
+        raise AppointmentNotFoundError
+    if appointment.employee_id != user.id and user.role != UserRole.MANAGER:
+        raise AppointmentNotFoundError
+    return appointment
 
 
 def create_appointment(
@@ -103,16 +154,7 @@ def create_appointment(
     end_at = data.start_at + timedelta(minutes=total_duration)
     if not _is_within_business_hours(data.start_at, end_at):
         raise OutsideBusinessHoursError
-    conflict = db.scalar(
-        select(Appointment.id)
-        .where(
-            Appointment.employee_id == employee.id,
-            Appointment.start_at < end_at,
-            Appointment.end_at > data.start_at,
-        )
-        .limit(1)
-    )
-    if conflict is not None:
+    if _has_conflict(db, employee.id, data.start_at, end_at):
         raise TimeSlotUnavailableError
     appointment = Appointment(
         pet_id=data.pet_id,
@@ -129,16 +171,7 @@ def create_appointment(
         ],
     )
     db.add(appointment)
-    try:
-        db.commit()
-    except IntegrityError as error:
-        db.rollback()
-        if (
-            isinstance(error.orig, errors.ExclusionViolation)
-            and error.orig.diag.constraint_name == "ex_appointments_employee_overlap"
-        ):
-            raise TimeSlotUnavailableError from None
-        raise
+    _commit_or_raise_conflict(db)
     db.refresh(appointment)
     return appointment
 
@@ -199,16 +232,58 @@ def update_status(
     new_status: AppointmentStatus,
     user: User,
 ) -> Appointment:
-    appointment = db.get(Appointment, appointment_id)
-    if appointment is None:
-        raise AppointmentNotFoundError
-    if appointment.employee_id != user.id and user.role != UserRole.MANAGER:
-        raise AppointmentNotFoundError
-
+    appointment = _get_staff_appointment(db, appointment_id, user)
     if NEXT_STATUS.get(appointment.status) != new_status:
         raise InvalidStatusTransitionError
     appointment.status = new_status
 
     db.commit()
+    db.refresh(appointment)
+    return appointment
+
+
+def add_service_to_appointment(
+    db: Session, appointment_id: int, service_id: int, user: User
+) -> Appointment:
+    appointment = _get_staff_appointment(db, appointment_id, user)
+    if appointment.status not in (
+        AppointmentStatus.SCHEDULED,
+        AppointmentStatus.IN_PROGRESS,
+    ):
+        raise AppointmentNotEditableError
+    if any(item.service_id == service_id for item in appointment.services):
+        raise ServiceAlreadyAddedError
+
+    pet = db.get_one(Pet, appointment.pet_id)
+    service_price = db.scalar(
+        select(ServicePrice)
+        .join(ServicePrice.service)
+        .where(
+            ServicePrice.species == pet.species,
+            ServicePrice.size == pet.size,
+            Service.is_active,
+            ServicePrice.service_id == service_id,
+        )
+    )
+    if service_price is None:
+        raise ServiceNotAvailableError
+
+    new_end_at = appointment.end_at + timedelta(minutes=service_price.duration_minutes)
+    if not _is_within_business_hours(appointment.start_at, new_end_at):
+        raise OutsideBusinessHoursError
+    if _has_conflict(
+        db,
+        appointment.employee_id,
+        appointment.start_at,
+        new_end_at,
+        exclude_id=appointment.id,
+    ):
+        raise TimeSlotUnavailableError
+
+    appointment.end_at = new_end_at
+    appointment.services.append(
+        AppointmentService(service_id=service_id, price_charged=service_price.price)
+    )
+    _commit_or_raise_conflict(db)
     db.refresh(appointment)
     return appointment
