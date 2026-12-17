@@ -4,7 +4,13 @@ from typing import Annotated
 from fastapi import APIRouter, HTTPException, Query, status
 
 from app.core.database import DbSession
-from app.dependencies import CurrentUser, StaffUser
+from app.dependencies import (
+    STAFF_ONLY,
+    UNAUTHORIZED,
+    CurrentUser,
+    Responses,
+    StaffUser,
+)
 from app.schemas.appointment import (
     AppointmentCreate,
     AppointmentRead,
@@ -14,10 +20,25 @@ from app.schemas.appointment import (
 from app.services import appointment as appointment_service
 from app.services.pet import PetNotFoundError
 
-router = APIRouter(prefix="/appointments", tags=["appointments"])
+router = APIRouter(
+    prefix="/appointments", tags=["appointments"], responses=UNAUTHORIZED
+)
+
+APPOINTMENT_NOT_FOUND: Responses = {404: {"description": "Appointment not found"}}
+PET_OR_EMPLOYEE_NOT_FOUND: Responses = {
+    404: {"description": "Pet or employee not found"}
+}
 
 
-@router.post("", response_model=AppointmentRead, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=AppointmentRead,
+    status_code=status.HTTP_201_CREATED,
+    responses={
+        **PET_OR_EMPLOYEE_NOT_FOUND,
+        409: {"description": "Employee is not available at this time"},
+    },
+)
 def create_appointment(
     current_user: CurrentUser, db: DbSession, data: AppointmentCreate
 ):
@@ -58,12 +79,16 @@ def list_appointments(current_user: CurrentUser, db: DbSession):
     return appointment_service.list_appointments(db, current_user.id)
 
 
-@router.get("/agenda", response_model=list[AppointmentRead])
+@router.get("/agenda", response_model=list[AppointmentRead], responses=STAFF_ONLY)
 def list_agenda(staff: StaffUser, db: DbSession, day: date):
     return appointment_service.list_agenda(db, day, staff)
 
 
-@router.get("/available-slots", response_model=list[datetime])
+@router.get(
+    "/available-slots",
+    response_model=list[datetime],
+    responses=PET_OR_EMPLOYEE_NOT_FOUND,
+)
 def list_available_slots(
     current_user: CurrentUser,
     db: DbSession,
@@ -96,7 +121,11 @@ def list_available_slots(
         ) from None
 
 
-@router.get("/{appointment_id}", response_model=AppointmentRead)
+@router.get(
+    "/{appointment_id}",
+    response_model=AppointmentRead,
+    responses=APPOINTMENT_NOT_FOUND,
+)
 def get_appointment(current_user: CurrentUser, db: DbSession, appointment_id: int):
     try:
         return appointment_service.get_appointment(db, appointment_id, current_user)
@@ -106,7 +135,17 @@ def get_appointment(current_user: CurrentUser, db: DbSession, appointment_id: in
         ) from None
 
 
-@router.delete("/{appointment_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/{appointment_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses={
+        **APPOINTMENT_NOT_FOUND,
+        409: {
+            "description": "Only scheduled appointments that have not started "
+            "can be canceled"
+        },
+    },
+)
 def delete_appointment(current_user: CurrentUser, db: DbSession, appointment_id: int):
     try:
         appointment_service.delete_appointment(db, appointment_id, current_user)
@@ -121,7 +160,15 @@ def delete_appointment(current_user: CurrentUser, db: DbSession, appointment_id:
         ) from None
 
 
-@router.patch("/{appointment_id}/status", response_model=AppointmentRead)
+@router.patch(
+    "/{appointment_id}/status",
+    response_model=AppointmentRead,
+    responses={
+        **STAFF_ONLY,
+        **APPOINTMENT_NOT_FOUND,
+        409: {"description": "Status can only move to the next step"},
+    },
+)
 def update_status(
     staff: StaffUser, db: DbSession, appointment_id: int, data: AppointmentStatusUpdate
 ):
@@ -142,6 +189,14 @@ def update_status(
     "/{appointment_id}/services",
     response_model=AppointmentRead,
     status_code=status.HTTP_201_CREATED,
+    responses={
+        **STAFF_ONLY,
+        **APPOINTMENT_NOT_FOUND,
+        409: {
+            "description": "Pet is already ready, service already added, "
+            "or employee is not available until the new end time"
+        },
+    },
 )
 def add_service_to_appointment(
     staff: StaffUser, db: DbSession, appointment_id: int, data: AppointmentServiceAdd

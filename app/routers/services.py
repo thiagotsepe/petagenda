@@ -1,7 +1,13 @@
 from fastapi import APIRouter, HTTPException, status
 
 from app.core.database import DbSession
-from app.dependencies import CurrentUser, ManagerUser
+from app.dependencies import (
+    MANAGER_ONLY,
+    UNAUTHORIZED,
+    CurrentUser,
+    ManagerUser,
+    Responses,
+)
 from app.schemas.service import (
     ServiceCreate,
     ServicePricesReplace,
@@ -10,7 +16,10 @@ from app.schemas.service import (
 )
 from app.services import service as service_crud
 
-router = APIRouter(prefix="/services", tags=["services"])
+router = APIRouter(prefix="/services", tags=["services"], responses=UNAUTHORIZED)
+
+SERVICE_NOT_FOUND: Responses = {404: {"description": "Service not found"}}
+NAME_ALREADY_EXISTS: Responses = {409: {"description": "Service name already exists"}}
 
 
 @router.get("", response_model=list[ServiceRead])
@@ -18,12 +27,12 @@ def list_services(current_user: CurrentUser, db: DbSession):
     return service_crud.list_services(db)
 
 
-@router.get("/inactive", response_model=list[ServiceRead])
+@router.get("/inactive", response_model=list[ServiceRead], responses=MANAGER_ONLY)
 def list_services_inactive(manager: ManagerUser, db: DbSession):
     return service_crud.list_services(db, is_active=False)
 
 
-@router.get("/{service_id}", response_model=ServiceRead)
+@router.get("/{service_id}", response_model=ServiceRead, responses=SERVICE_NOT_FOUND)
 def read_service(current_user: CurrentUser, db: DbSession, service_id: int):
     try:
         return service_crud.get_service(db, service_id)
@@ -33,7 +42,12 @@ def read_service(current_user: CurrentUser, db: DbSession, service_id: int):
         ) from None
 
 
-@router.post("", response_model=ServiceRead, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=ServiceRead,
+    status_code=status.HTTP_201_CREATED,
+    responses={**MANAGER_ONLY, **NAME_ALREADY_EXISTS},
+)
 def create_service(manager: ManagerUser, db: DbSession, service_data: ServiceCreate):
     try:
         return service_crud.create_service(db, service_data)
@@ -43,7 +57,11 @@ def create_service(manager: ManagerUser, db: DbSession, service_data: ServiceCre
         ) from None
 
 
-@router.patch("/{service_id}", response_model=ServiceRead)
+@router.patch(
+    "/{service_id}",
+    response_model=ServiceRead,
+    responses={**MANAGER_ONLY, **SERVICE_NOT_FOUND, **NAME_ALREADY_EXISTS},
+)
 def update_service(
     manager: ManagerUser, db: DbSession, service_data: ServiceUpdate, service_id: int
 ):
@@ -59,7 +77,11 @@ def update_service(
         ) from None
 
 
-@router.put("/{service_id}/prices", response_model=ServiceRead)
+@router.put(
+    "/{service_id}/prices",
+    response_model=ServiceRead,
+    responses={**MANAGER_ONLY, **SERVICE_NOT_FOUND},
+)
 def replace_service_prices(
     manager: ManagerUser,
     db: DbSession,
@@ -74,7 +96,11 @@ def replace_service_prices(
         ) from None
 
 
-@router.delete("/{service_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/{service_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses={**MANAGER_ONLY, **SERVICE_NOT_FOUND},
+)
 def delete_service(manager: ManagerUser, db: DbSession, service_id: int):
     try:
         service_crud.deactivate_service(db, service_id)

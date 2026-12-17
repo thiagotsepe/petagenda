@@ -1,12 +1,12 @@
 from fastapi import APIRouter, HTTPException, status
 
 from app.core.database import DbSession
-from app.dependencies import CurrentUser, ManagerUser
+from app.dependencies import MANAGER_ONLY, UNAUTHORIZED, CurrentUser, ManagerUser
 from app.models.user import UserRole
 from app.schemas.user import EmployeeRead, UserCreate, UserRead
 from app.services import user as user_crud
 
-router = APIRouter(prefix="/users", tags=["users"])
+router = APIRouter(prefix="/users", tags=["users"], responses=UNAUTHORIZED)
 
 
 @router.get("/me", response_model=UserRead)
@@ -19,7 +19,12 @@ def list_employees(current_user: CurrentUser, db: DbSession):
     return user_crud.list_employees(db)
 
 
-@router.post("/employees", response_model=UserRead, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/employees",
+    response_model=UserRead,
+    status_code=status.HTTP_201_CREATED,
+    responses={**MANAGER_ONLY, 409: {"description": "Email already registered"}},
+)
 def create_employee(manager: ManagerUser, db: DbSession, user_data: UserCreate):
     try:
         return user_crud.create_user(db, user_data, UserRole.EMPLOYEE)

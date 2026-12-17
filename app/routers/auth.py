@@ -5,6 +5,7 @@ from fastapi.security import OAuth2PasswordRequestForm
 
 from app.core.database import DbSession
 from app.core.security import create_access_token
+from app.schemas.auth import TokenRead
 from app.schemas.user import UserCreate, UserRead
 from app.services.user import (
     EmailAlreadyRegisteredError,
@@ -16,7 +17,12 @@ from app.services.user import (
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 
-@router.post("/register", response_model=UserRead, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/register",
+    response_model=UserRead,
+    status_code=status.HTTP_201_CREATED,
+    responses={409: {"description": "Email already registered"}},
+)
 def register(user_data: UserCreate, db: DbSession):
     try:
         return create_user(db, user_data)
@@ -26,7 +32,11 @@ def register(user_data: UserCreate, db: DbSession):
         ) from None
 
 
-@router.post("/login")
+@router.post(
+    "/login",
+    response_model=TokenRead,
+    responses={401: {"description": "Incorrect email or password"}},
+)
 def login(db: DbSession, form_data: Annotated[OAuth2PasswordRequestForm, Depends()]):
     try:
         user = authenticate_user(db, form_data.username, form_data.password)
