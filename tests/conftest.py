@@ -1,0 +1,42 @@
+import pytest
+from alembic.config import Config
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+
+from alembic import command
+from app.core.config import settings
+from app.core.database import get_db
+from app.main import app
+
+
+@pytest.fixture(scope="session")
+def engine():
+    if settings.test_database_url is None:
+        raise RuntimeError("TEST_DATABASE_URL is not set")
+    alembic_config = Config("alembic.ini")
+    alembic_config.attributes["database_url"] = settings.test_database_url
+    command.upgrade(alembic_config, "head")
+
+    engine = create_engine(settings.test_database_url)
+    yield engine
+    engine.dispose()
+
+
+@pytest.fixture
+def db(engine):
+    connection = engine.connect()
+    transaction = connection.begin()
+    session = Session(bind=connection, join_transaction_mode="create_savepoint")
+    yield session
+    session.close()
+    transaction.rollback()
+    connection.close()
+
+
+@pytest.fixture
+def client(db):
+    app.dependency_overrides[get_db] = lambda: db
+    with TestClient(app) as test_client:
+        yield test_client
+    app.dependency_overrides.clear()
