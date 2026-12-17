@@ -8,6 +8,7 @@ class Settings(BaseSettings):
         env_file=".env", env_file_encoding="utf-8", extra="ignore"
     )
     database_url: str
+    test_database_url: str | None = None
     secret_key: str
     access_token_expire_minutes: int = 30
     first_manager_name: str | None = None
