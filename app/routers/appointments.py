@@ -1,6 +1,7 @@
-from datetime import date
+from datetime import date, datetime
+from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, Query, status
 
 from app.core.database import DbSession
 from app.dependencies import CurrentUser, StaffUser
@@ -60,6 +61,39 @@ def list_appointments(current_user: CurrentUser, db: DbSession):
 @router.get("/agenda", response_model=list[AppointmentRead])
 def list_agenda(staff: StaffUser, db: DbSession, day: date):
     return appointment_service.list_agenda(db, day, staff)
+
+
+@router.get("/available-slots", response_model=list[datetime])
+def list_available_slots(
+    current_user: CurrentUser,
+    db: DbSession,
+    pet_id: int,
+    employee_id: int,
+    day: date,
+    service_ids: Annotated[list[int], Query(min_length=1)],
+):
+    if len(service_ids) != len(set(service_ids)):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Duplicate service ids are not allowed",
+        )
+    try:
+        return appointment_service.list_available_slots(
+            db, pet_id, employee_id, day, service_ids, current_user.id
+        )
+    except PetNotFoundError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Pet not found"
+        ) from None
+    except appointment_service.EmployeeNotFoundError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Employee not found"
+        ) from None
+    except appointment_service.ServiceNotAvailableError:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="One or more services are not available for this pet",
+        ) from None
 
 
 @router.get("/{appointment_id}", response_model=AppointmentRead)
