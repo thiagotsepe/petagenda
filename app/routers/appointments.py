@@ -65,7 +65,7 @@ def list_agenda(staff: StaffUser, db: DbSession, day: date):
 @router.get("/{appointment_id}", response_model=AppointmentRead)
 def get_appointment(current_user: CurrentUser, db: DbSession, appointment_id: int):
     try:
-        return appointment_service.get_appointment(db, appointment_id, current_user.id)
+        return appointment_service.get_appointment(db, appointment_id, current_user)
     except appointment_service.AppointmentNotFoundError:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Appointment not found"
@@ -75,7 +75,7 @@ def get_appointment(current_user: CurrentUser, db: DbSession, appointment_id: in
 @router.delete("/{appointment_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_appointment(current_user: CurrentUser, db: DbSession, appointment_id: int):
     try:
-        appointment_service.delete_appointment(db, appointment_id, current_user.id)
+        appointment_service.delete_appointment(db, appointment_id, current_user)
     except appointment_service.AppointmentNotFoundError:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Appointment not found"
