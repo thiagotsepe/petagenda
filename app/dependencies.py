@@ -1,4 +1,4 @@
-from typing import Annotated
+from typing import Annotated, Any
 
 import jwt
 from fastapi import Depends, HTTPException, status
@@ -9,6 +9,12 @@ from app.core.security import decode_access_token
 from app.models.user import User, UserRole
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
+
+# Error responses raised by the dependencies below, for the OpenAPI docs
+Responses = dict[int | str, dict[str, Any]]
+UNAUTHORIZED: Responses = {401: {"description": "Missing or invalid token"}}
+MANAGER_ONLY: Responses = {403: {"description": "Manager role required"}}
+STAFF_ONLY: Responses = {403: {"description": "Staff role required"}}
 
 
 def get_current_user(
