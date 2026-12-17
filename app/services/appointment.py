@@ -186,19 +186,22 @@ def list_appointments(db: Session, customer_id: int) -> list[Appointment]:
     )
 
 
-def get_appointment(db: Session, appointment_id: int, customer_id: int) -> Appointment:
-    appointment = db.scalar(
-        _customer_appointments(customer_id)
-        .where(Appointment.id == appointment_id)
-        .options(selectinload(Appointment.services))
-    )
-    if appointment is None:
-        raise AppointmentNotFoundError
+def get_appointment(db: Session, appointment_id: int, user: User) -> Appointment:
+    if user.role == UserRole.CUSTOMER:
+        appointment = db.scalar(
+            _customer_appointments(user.id)
+            .where(Appointment.id == appointment_id)
+            .options(selectinload(Appointment.services))
+        )
+        if appointment is None:
+            raise AppointmentNotFoundError
+    else:
+        appointment = _get_staff_appointment(db, appointment_id, user)
     return appointment
 
 
-def delete_appointment(db: Session, appointment_id: int, customer_id: int) -> None:
-    appointment = get_appointment(db, appointment_id, customer_id)
+def delete_appointment(db: Session, appointment_id: int, user: User) -> None:
+    appointment = get_appointment(db, appointment_id, user)
     if (
         appointment.status != AppointmentStatus.SCHEDULED
         or appointment.start_at <= datetime.now(UTC)
