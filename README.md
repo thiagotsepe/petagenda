@@ -20,8 +20,10 @@ PetAgenda solves this with a simple system where:
 - Services (bath, grooming, nail trimming...) with **price and duration by species and size**
 - Appointment booking with one or more services and an employee, which **blocks time slots already taken by that employee**, enforced in the service layer and by a PostgreSQL exclusion constraint (safe under concurrent requests)
 - Business hours in the shop's time zone
+- **Available time slots** for a pet's services, by employee and day (respecting service duration, existing appointments and business hours)
 - Daily schedule for staff
-- Appointment status: `scheduled` → `in_progress` → `ready` → `delivered` *(in progress)*
+- Appointment status updated by staff, one step at a time: `scheduled` → `in_progress` → `ready` → `delivered`
+- Staff can add extra services to an existing appointment (the end time grows and is checked again for conflicts)
 - **AI assistant** *(planned)*: customers ask in natural language ("is there a slot tomorrow morning for my dog's bath?") and an LLM agent answers by calling the API through tool use, with the same permissions as the logged-in user
 
 ## Tech stack
@@ -53,8 +55,8 @@ Your code (GitHub) ──git push──▶ GitHub Actions (PyTest)
 - [x] Pets and services CRUD
 - [x] Appointments with the double-booking rule
 - [x] Employee accounts and daily schedule for staff
-- [ ] Appointment status updates
-- [ ] Available time slots
+- [x] Appointment status updates
+- [x] Available time slots
 
 **Week 2: Tests, CI and deployment**
 - [ ] Automated tests with PyTest

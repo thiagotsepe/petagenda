@@ -23,6 +23,9 @@ NEXT_STATUS = {
 }
 
 
+SLOT_STEP = timedelta(minutes=30)
+
+
 class EmployeeNotFoundError(Exception):
     pass
 
@@ -127,15 +130,9 @@ def _get_staff_appointment(db: Session, appointment_id: int, user: User) -> Appo
     return appointment
 
 
-def create_appointment(
-    db: Session, data: AppointmentCreate, customer_id: int
-) -> Appointment:
-    pet = pet_service.get_pet(db, data.pet_id, customer_id)
-    employee = db.get(User, data.employee_id)
-    if employee is None or employee.role != UserRole.EMPLOYEE:
-        raise EmployeeNotFoundError
-    if data.start_at <= datetime.now(UTC):
-        raise InvalidAppointmentTimeError
+def _get_service_prices(
+    db: Session, pet: Pet, service_ids: list[int]
+) -> list[ServicePrice]:
     prices = list(
         db.scalars(
             select(ServicePrice)
@@ -144,12 +141,30 @@ def create_appointment(
                 ServicePrice.species == pet.species,
                 ServicePrice.size == pet.size,
                 Service.is_active,
-                ServicePrice.service_id.in_(data.service_ids),
+                ServicePrice.service_id.in_(service_ids),
             )
         )
     )
-    if len(prices) != len(data.service_ids):
+    if len(prices) != len(service_ids):
         raise ServiceNotAvailableError
+    return prices
+
+
+def _get_employee(db: Session, employee_id: int) -> User:
+    employee = db.get(User, employee_id)
+    if employee is None or employee.role != UserRole.EMPLOYEE:
+        raise EmployeeNotFoundError
+    return employee
+
+
+def create_appointment(
+    db: Session, data: AppointmentCreate, customer_id: int
+) -> Appointment:
+    pet = pet_service.get_pet(db, data.pet_id, customer_id)
+    employee = _get_employee(db, data.employee_id)
+    if data.start_at <= datetime.now(UTC):
+        raise InvalidAppointmentTimeError
+    prices = _get_service_prices(db, pet, data.service_ids)
     total_duration = sum(p.duration_minutes for p in prices)
     end_at = data.start_at + timedelta(minutes=total_duration)
     if not _is_within_business_hours(data.start_at, end_at):
@@ -184,6 +199,54 @@ def list_appointments(db: Session, customer_id: int) -> list[Appointment]:
             .options(selectinload(Appointment.services))
         ).all()
     )
+
+
+def list_available_slots(
+    db: Session,
+    pet_id: int,
+    employee_id: int,
+    day: date,
+    service_ids: list[int],
+    customer_id: int,
+) -> list[datetime]:
+    pet = pet_service.get_pet(db, pet_id, customer_id)
+    employee = _get_employee(db, employee_id)
+    if day.weekday() in settings.closed_weekdays:
+        return []
+
+    opening = datetime.combine(
+        day, settings.opening_time, tzinfo=ZoneInfo(settings.business_timezone)
+    )
+    closing = datetime.combine(
+        day, settings.closing_time, tzinfo=ZoneInfo(settings.business_timezone)
+    )
+
+    prices = _get_service_prices(db, pet, service_ids)
+    duration = timedelta(minutes=sum(price.duration_minutes for price in prices))
+
+    appointments = list(
+        db.scalars(
+            select(Appointment).where(
+                Appointment.employee_id == employee.id,
+                Appointment.start_at < closing,
+                Appointment.end_at > opening,
+            )
+        ).all()
+    )
+
+    now = datetime.now(UTC)
+    slots = []
+    candidate = opening
+    while candidate + duration <= closing:
+        candidate_end = candidate + duration
+        is_busy = any(
+            appointment.start_at < candidate_end and appointment.end_at > candidate
+            for appointment in appointments
+        )
+        if candidate > now and not is_busy:
+            slots.append(candidate)
+        candidate += SLOT_STEP
+    return slots
 
 
 def get_appointment(db: Session, appointment_id: int, user: User) -> Appointment:
@@ -258,18 +321,7 @@ def add_service_to_appointment(
         raise ServiceAlreadyAddedError
 
     pet = db.get_one(Pet, appointment.pet_id)
-    service_price = db.scalar(
-        select(ServicePrice)
-        .join(ServicePrice.service)
-        .where(
-            ServicePrice.species == pet.species,
-            ServicePrice.size == pet.size,
-            Service.is_active,
-            ServicePrice.service_id == service_id,
-        )
-    )
-    if service_price is None:
-        raise ServiceNotAvailableError
+    [service_price] = _get_service_prices(db, pet, service_ids=[service_id])
 
     new_end_at = appointment.end_at + timedelta(minutes=service_price.duration_minutes)
     if not _is_within_business_hours(appointment.start_at, new_end_at):
