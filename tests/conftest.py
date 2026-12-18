@@ -40,3 +40,31 @@ def client(db):
     with TestClient(app) as test_client:
         yield test_client
     app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def user_data():
+    return {
+        "name": "Ana Souza",
+        "email": "ana@example.com",
+        "password": "secret123",
+    }
+
+
+@pytest.fixture
+def registered_user(client, user_data):
+    response = client.post("/auth/register", json=user_data)
+    assert response.status_code == 201
+    return user_data
+
+
+@pytest.fixture
+def auth_headers(client, registered_user):
+    form = {
+        "username": registered_user["email"],
+        "password": registered_user["password"],
+    }
+    response = client.post("/auth/login", data=form)
+    assert response.status_code == 200
+    token = response.json()["access_token"]
+    return {"Authorization": f"Bearer {token}"}
