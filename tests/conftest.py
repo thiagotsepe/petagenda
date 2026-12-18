@@ -7,7 +7,11 @@ from sqlalchemy.orm import Session
 from alembic import command
 from app.core.config import settings
 from app.core.database import get_db
+from app.core.security import create_access_token
 from app.main import app
+from app.models.user import User, UserRole
+from app.schemas.user import UserCreate
+from app.services import user as user_service
 
 
 @pytest.fixture(scope="session")
@@ -68,3 +72,21 @@ def auth_headers(client, registered_user):
     assert response.status_code == 200
     token = response.json()["access_token"]
     return {"Authorization": f"Bearer {token}"}
+
+
+@pytest.fixture
+def make_user(db):
+    def _make_user(email: str, role: UserRole = UserRole.CUSTOMER) -> User:
+        user_data = UserCreate(name="Test User", email=email, password="secret123")
+        return user_service.create_user(db, user_data, role)
+
+    return _make_user
+
+
+@pytest.fixture
+def make_headers():
+    def _make_headers(user: User) -> dict[str, str]:
+        token = create_access_token(str(user.id))
+        return {"Authorization": f"Bearer {token}"}
+
+    return _make_headers
