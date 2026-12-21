@@ -1,5 +1,7 @@
 # 🐾 PetAgenda
 
+[![Tests](https://github.com/thiagotsepe/petagenda/actions/workflows/tests.yml/badge.svg)](https://github.com/thiagotsepe/petagenda/actions/workflows/tests.yml)
+
 > 🚧 **Work in progress.** This project is being built step by step. Follow the progress below.
 
 **PetAgenda** is a scheduling system for pet grooming services (bath and grooming).
@@ -59,8 +61,8 @@ Your code (GitHub) ──git push──▶ GitHub Actions (PyTest)
 - [x] Available time slots
 
 **Week 2: Tests, CI and deployment**
-- [ ] Automated tests with PyTest
-- [ ] GitHub Actions running tests on every push
+- [x] Automated tests with PyTest
+- [x] GitHub Actions running tests on every pull request and push to `main`
 - [ ] Dockerfile for the API
 - [ ] Deployment to Google Cloud Run
 - [ ] Continuous deployment when tests pass
